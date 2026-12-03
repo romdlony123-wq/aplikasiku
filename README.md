@@ -1,0 +1,2 @@
+# aplikasiku
+aplikasiku-josjis
