@@ -380,20 +380,20 @@
     .menu-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
+      gap: 8px;
     }
 
     @media (min-width: 640px) {
       .menu-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 14px;
+        gap: 10px;
       }
     }
 
     @media (min-width: 1024px) {
       .menu-grid {
         grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 16px;
+        gap: 12px;
       }
     }
 
@@ -401,8 +401,8 @@
       position: relative;
       background: var(--surface-card);
       border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 14px 8px 12px;
+      border-radius: var(--radius-md);
+      padding: 8px 5px 7px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -421,8 +421,8 @@
 
     @media (min-width: 768px) {
       .menu-card {
-        padding: 20px 14px 18px;
-        border-radius: var(--radius-xl);
+        padding: 12px 8px 10px;
+        border-radius: var(--radius-lg);
       }
     }
 
@@ -451,7 +451,7 @@
       align-items: center;
       justify-content: center;
       color: #FFFFFF;
-      margin-bottom: 9px;
+      margin-bottom: 6px;
       flex-shrink: 0;
       overflow: hidden;
       box-shadow: 0 6px 14px rgba(15, 23, 42, 0.14);
@@ -463,7 +463,7 @@
         width: 60px;
         height: 60px;
         border-radius: 18px;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
       }
     }
 
@@ -1057,6 +1057,55 @@
     .toast-item--warning { border-left-color: #F59E0B; }
     .toast-item--danger  { border-left-color: #EF4444; }
 
+    /* ==========================================================================
+       RAIN BACKGROUND & STAGGERED MENU ENTRANCE
+       ========================================================================== */
+    .rain-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+    }
+
+    @keyframes menu-soft-in {
+      0% {
+        opacity: 0;
+        transform: translateY(22px) scale(0.92);
+        filter: blur(4px);
+      }
+      60% {
+        filter: blur(0);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        filter: blur(0);
+      }
+    }
+
+    .menu-card--enter {
+      /* fill-mode "backwards": kartu tersembunyi saat menunggu giliran, lalu hover/klik tetap normal setelah selesai */
+      animation: menu-soft-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+      animation-delay: calc(var(--i, 0) * 70ms + 120ms);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .menu-card--enter {
+        opacity: 1;
+        animation: none;
+      }
+      .rain-canvas {
+        display: none;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
@@ -1067,6 +1116,8 @@
   </style>
 </head>
 <body>
+
+  <canvas class="rain-canvas" id="rainCanvas" aria-hidden="true"></canvas>
 
   <div class="app-shell" id="appRoot">
     <!-- HEADER -->
@@ -1117,8 +1168,14 @@
         <span>Mode Admin Aktif — Klik ikon pensil pada menu untuk ubah link &amp; upload logo</span>
       </div>
       <div class="admin-banner-actions">
+        <button type="button" class="btn-mini" id="adminAddMenuBtn" title="Tambah menu baru">
+          + Tambah Menu
+        </button>
         <button type="button" class="btn-mini" id="adminEditBannerBtn" title="Ubah foto banner atas 1200 x 400 px">
           Ubah Banner
+        </button>
+        <button type="button" class="btn-mini" id="adminChangePasswordBtn" title="Ubah password login Admin">
+          Ubah Password
         </button>
         <button type="button" class="btn-mini" id="resetAllBtn" title="Kembalikan semua menu ke pengaturan awal">
           Reset Awal
@@ -1281,6 +1338,39 @@
     </div>
   </div>
 
+  <!-- MODAL 4: UBAH PASSWORD ADMIN -->
+  <div class="modal-backdrop" id="changePasswordModal" role="dialog" aria-modal="true" aria-labelledby="changePasswordModalTitle">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 class="modal-title" id="changePasswordModalTitle">Ubah Password Admin</h2>
+        <button type="button" class="modal-close" data-close-modal="changePasswordModal" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="changePasswordForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="currentAdminPassword">Password Saat Ini</label>
+            <input class="form-input" type="password" id="currentAdminPassword" autocomplete="current-password" placeholder="Masukkan password saat ini" required>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="newAdminPassword">Password Baru</label>
+            <input class="form-input" type="password" id="newAdminPassword" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru" required>
+            <span class="form-hint">Minimal 4 karakter. Semua sesi lain akan otomatis keluar.</span>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="confirmAdminPassword">Konfirmasi Password Baru</label>
+            <input class="form-input" type="password" id="confirmAdminPassword" minlength="4" autocomplete="new-password" placeholder="Ulangi password baru" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal="changePasswordModal">Batal</button>
+          <button type="submit" class="btn btn-primary" id="savePasswordBtn">Simpan Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- TOAST CONTAINER -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
@@ -1298,6 +1388,7 @@
     const STORAGE_KEYS = {
       MENUS: "aplikasi_pribadi_v1_menus",
       BANNER: "aplikasi_pribadi_v1_banner",
+      PREVIEW_PASS: "aplikasi_pribadi_v1_preview_pass",
       SESSION: "aplikasi_pribadi_v1_admin_token",
       THEME: "aplikasi_pribadi_v1_theme"
     };
@@ -1451,6 +1542,8 @@
        ========================================================================== */
     const AppState = {
       menus: [],
+      draftMenu: null,
+      menusAnimated: false,
       bannerUrl: "",
       isAdmin: false,
       sessionToken: null,
@@ -1530,7 +1623,8 @@
 
         if (action === "loginAdmin") {
           const { password } = payload;
-          if (password === "123456") {
+          const expectedPass = localStorage.getItem(STORAGE_KEYS.PREVIEW_PASS) || "123456";
+          if (password === expectedPass) {
             const token = "preview_token_" + Date.now();
             return { success: true, message: "Login Admin berhasil", data: { token }, error: null };
           }
@@ -1540,6 +1634,50 @@
             data: null,
             error: { code: "INVALID_CREDENTIALS" }
           };
+        }
+
+        if (action === "changePassword") {
+          const currentPassword = String(payload.currentPassword || "");
+          const newPassword = String(payload.newPassword || "");
+          const confirmPassword = String(payload.confirmPassword ?? newPassword);
+          const expectedPass = localStorage.getItem(STORAGE_KEYS.PREVIEW_PASS) || "123456";
+
+          if (currentPassword !== expectedPass) {
+            return { success: false, message: "Password saat ini salah.", data: null, error: { code: "INVALID_CREDENTIALS" } };
+          }
+          if (newPassword.length < 4) {
+            return { success: false, message: "Password baru minimal 4 karakter.", data: null, error: { code: "VALIDATION_ERROR" } };
+          }
+          if (newPassword !== confirmPassword) {
+            return { success: false, message: "Konfirmasi password baru tidak cocok.", data: null, error: { code: "VALIDATION_ERROR" } };
+          }
+
+          localStorage.setItem(STORAGE_KEYS.PREVIEW_PASS, newPassword);
+          return {
+            success: true,
+            message: "Password Admin berhasil diubah.",
+            data: { token: "preview_token_" + Date.now() },
+            error: null
+          };
+        }
+
+        if (action === "addMenu") {
+          const title = String(payload.title || "").trim();
+          if (!title) {
+            return { success: false, message: "Nama menu wajib diisi.", data: null, error: { code: "VALIDATION_ERROR" } };
+          }
+          const current = LocalCache.getMenus();
+          const nextId = current.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0) + 1;
+          current.push({
+            id: nextId,
+            title,
+            url: String(payload.url || "").trim(),
+            gradient: payload.gradient || "linear-gradient(135deg, #2563EB 0%, #4F46E5 100%)",
+            iconKey: payload.iconKey || "layers",
+            customIcon: payload.customIcon || ""
+          });
+          LocalCache.saveMenus(current);
+          return { success: true, message: "Menu baru berhasil ditambahkan.", data: current, error: null };
         }
 
         if (action === "updateMenu") {
@@ -1624,7 +1762,7 @@
 
           // Sinkronkan LocalCache agar refresh berikutnya selalu instan (0 ms)
           if (result.success) {
-            if ((action === "updateMenu" || action === "resetAllMenus") && Array.isArray(result.data)) {
+            if ((action === "updateMenu" || action === "addMenu" || action === "resetAllMenus") && Array.isArray(result.data)) {
               LocalCache.saveMenus(result.data);
             } else if (action === "updateBanner" || action === "resetBanner") {
               LocalCache.saveBanner(result.data?.bannerUrl || "");
@@ -1659,6 +1797,19 @@
         if (res.success && res.data?.token) {
           AppState.sessionToken = res.data.token;
           AppState.isAdmin = true;
+          sessionStorage.setItem(STORAGE_KEYS.SESSION, res.data.token);
+        }
+        return res;
+      },
+
+      async changePassword(currentPassword, newPassword, confirmPassword) {
+        const res = await ApiService.request("changePassword", {
+          currentPassword,
+          newPassword,
+          confirmPassword
+        });
+        if (res.success && res.data?.token) {
+          AppState.sessionToken = res.data.token;
           sessionStorage.setItem(STORAGE_KEYS.SESSION, res.data.token);
         }
         return res;
@@ -1852,7 +2003,8 @@
           return;
         }
 
-        grid.innerHTML = AppState.menus.map((menu) => {
+        const shouldAnimate = !AppState.menusAnimated;
+        grid.innerHTML = AppState.menus.map((menu, index) => {
           const safeTitle = this.escapeHTML(menu.title);
           const hasUrl = Boolean(menu.url && menu.url.trim().length > 0);
           const safeHref = hasUrl ? this.escapeHTML(this.normalizeUrl(menu.url)) : "#";
@@ -1865,7 +2017,8 @@
           const unconfiguredDot = !hasUrl ? `<span class="menu-status-dot" title="Link belum diatur"></span>` : "";
 
           return `
-            <a class="menu-card"
+            <a class="menu-card${shouldAnimate ? " menu-card--enter" : ""}"
+               style="--i:${index}"
                role="listitem"
                href="${safeHref}"
                data-menu-id="${menu.id}"
@@ -1889,6 +2042,9 @@
             </a>
           `;
         }).join("");
+
+        // Animasi masuk hanya sekali per pemuatan halaman (tidak diulang saat sinkronisasi/edit)
+        AppState.menusAnimated = true;
       },
 
       openModal(modalId) {
@@ -1956,10 +2112,49 @@
        7. EVENT HANDLERS & MODAL CONTROLLERS
        ========================================================================== */
     const EventHandlers = {
+      getEditingMenu(menuId) {
+        if (!Number(menuId)) return AppState.draftMenu;
+        return AppState.menus.find((m) => m.id === Number(menuId));
+      },
+
+      openAddModal() {
+        if (!AppState.isAdmin) return;
+        const palette = [
+          "linear-gradient(135deg, #2563EB 0%, #4F46E5 100%)",
+          "linear-gradient(135deg, #059669 0%, #0D9488 100%)",
+          "linear-gradient(135deg, #0284C7 0%, #06B6D4 100%)",
+          "linear-gradient(135deg, #D97706 0%, #EA580C 100%)",
+          "linear-gradient(135deg, #E11D48 0%, #DB2777 100%)",
+          "linear-gradient(135deg, #7C3AED 0%, #9333EA 100%)",
+          "linear-gradient(135deg, #0F766E 0%, #0891B2 100%)",
+          "linear-gradient(135deg, #DB2777 0%, #7C3AED 100%)"
+        ];
+        AppState.draftMenu = {
+          id: 0,
+          title: "",
+          url: "",
+          gradient: palette[AppState.menus.length % palette.length],
+          iconKey: "layers",
+          customIcon: ""
+        };
+
+        document.getElementById("editMenuId").value = "0";
+        document.getElementById("editModalTitle").textContent = "Tambah Menu Baru";
+        document.getElementById("editMenuTitle").value = "";
+        document.getElementById("editMenuUrl").value = "";
+        document.getElementById("iconFileInput").value = "";
+
+        AppState.pendingCustomIcon = "";
+        this.renderEditIconPreview(AppState.draftMenu, "");
+        UIRenderer.openModal("editMenuModal");
+        setTimeout(() => document.getElementById("editMenuTitle").focus(), 80);
+      },
+
       openEditModal(menuId) {
         const menu = AppState.menus.find((m) => m.id === Number(menuId));
         if (!menu) return;
 
+        AppState.draftMenu = null;
         document.getElementById("editMenuId").value = menu.id;
         document.getElementById("editModalTitle").textContent = `Edit Menu #${menu.id}`;
         document.getElementById("editMenuTitle").value = menu.title;
@@ -2011,6 +2206,61 @@
         // Admin Logout
         document.getElementById("adminLogoutBtn").addEventListener("click", () => {
           AuthService.logout(true);
+        });
+
+        // Open Add Menu Modal
+        document.getElementById("adminAddMenuBtn").addEventListener("click", () => {
+          this.openAddModal();
+        });
+
+        // Open Change Password Modal
+        document.getElementById("adminChangePasswordBtn").addEventListener("click", () => {
+          if (!AppState.isAdmin) return;
+          document.getElementById("changePasswordForm").reset();
+          UIRenderer.openModal("changePasswordModal");
+          setTimeout(() => document.getElementById("currentAdminPassword").focus(), 80);
+        });
+
+        // Save New Admin Password
+        document.getElementById("changePasswordForm").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          if (!AppState.isAdmin) {
+            UIRenderer.showToast("Sesi Admin tidak valid.", "danger");
+            return;
+          }
+
+          const currentPassword = document.getElementById("currentAdminPassword").value;
+          const newPassword = document.getElementById("newAdminPassword").value;
+          const confirmPassword = document.getElementById("confirmAdminPassword").value;
+
+          if (newPassword.length < 4) {
+            UIRenderer.showToast("Password baru minimal 4 karakter.", "warning");
+            return;
+          }
+          if (newPassword !== confirmPassword) {
+            UIRenderer.showToast("Konfirmasi password baru tidak cocok.", "warning");
+            return;
+          }
+
+          const saveBtn = document.getElementById("savePasswordBtn");
+          saveBtn.disabled = true;
+          saveBtn.textContent = "Menyimpan...";
+
+          try {
+            const res = await AuthService.changePassword(currentPassword, newPassword, confirmPassword);
+            if (res.success) {
+              UIRenderer.closeModal("changePasswordModal");
+              document.getElementById("changePasswordForm").reset();
+              UIRenderer.showToast(res.message || "Password Admin berhasil diubah.", "success");
+            } else {
+              UIRenderer.showToast(res.message || "Gagal mengubah password.", "danger");
+            }
+          } catch (err) {
+            UIRenderer.showToast(err.message || "Terjadi kesalahan saat mengubah password.", "danger");
+          } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Simpan Password";
+          }
         });
 
         // Open Edit Banner Modal (from Banner overlay or Admin toolbar)
@@ -2154,7 +2404,7 @@
           if (!file) return;
 
           const menuId = Number(document.getElementById("editMenuId").value);
-          const menu = AppState.menus.find((m) => m.id === menuId);
+          const menu = this.getEditingMenu(menuId);
           if (!menu) return;
 
           try {
@@ -2170,7 +2420,7 @@
         // Reset single menu icon to default vector
         document.getElementById("resetIconSingleBtn").addEventListener("click", () => {
           const menuId = Number(document.getElementById("editMenuId").value);
-          const menu = AppState.menus.find((m) => m.id === menuId);
+          const menu = this.getEditingMenu(menuId);
           if (!menu) return;
 
           AppState.pendingCustomIcon = "";
@@ -2179,7 +2429,7 @@
           UIRenderer.showToast("Dikembalikan ke ikon warna-warni bawaan.", "default");
         });
 
-        // Save Menu Edit Form
+        // Save Menu Edit / Add Form
         document.getElementById("editMenuForm").addEventListener("submit", async (e) => {
           e.preventDefault();
           if (!AppState.isAdmin) {
@@ -2187,7 +2437,8 @@
             return;
           }
 
-          const id = Number(document.getElementById("editMenuId").value);
+          const id = Number(document.getElementById("editMenuId").value) || 0;
+          const isAdd = id === 0;
           const title = document.getElementById("editMenuTitle").value.trim();
           const rawUrl = document.getElementById("editMenuUrl").value.trim();
           const normalizedUrl = rawUrl ? UIRenderer.normalizeUrl(rawUrl) : "";
@@ -2202,18 +2453,26 @@
           saveBtn.textContent = "Menyimpan...";
 
           try {
-            const res = await ApiService.request("updateMenu", {
-              id,
-              title,
-              url: normalizedUrl,
-              customIcon: AppState.pendingCustomIcon
-            });
+            const res = isAdd
+              ? await ApiService.request("addMenu", {
+                  title,
+                  url: normalizedUrl,
+                  customIcon: AppState.pendingCustomIcon,
+                  gradient: AppState.draftMenu?.gradient || "",
+                  iconKey: AppState.draftMenu?.iconKey || "layers"
+                })
+              : await ApiService.request("updateMenu", {
+                  id,
+                  title,
+                  url: normalizedUrl,
+                  customIcon: AppState.pendingCustomIcon
+                });
 
             if (res.success && Array.isArray(res.data)) {
               AppState.menus = res.data;
               UIRenderer.renderMenus();
               UIRenderer.closeModal("editMenuModal");
-              UIRenderer.showToast(res.message || "Perubahan berhasil disimpan.", "success");
+              UIRenderer.showToast(res.message || (isAdd ? "Menu baru berhasil ditambahkan." : "Perubahan berhasil disimpan."), "success");
             } else {
               UIRenderer.showToast(res.message || "Gagal menyimpan perubahan.", "danger");
             }
@@ -2246,8 +2505,105 @@
             UIRenderer.closeModal("loginModal");
             UIRenderer.closeModal("editMenuModal");
             UIRenderer.closeModal("editBannerModal");
+            UIRenderer.closeModal("changePasswordModal");
           }
         });
+      }
+    };
+
+    /* ==========================================================================
+       7B. RAIN BACKGROUND (CANVAS, LIGHTWEIGHT)
+       ========================================================================== */
+    const RainEffect = {
+      canvas: null,
+      ctx: null,
+      drops: [],
+      width: 0,
+      height: 0,
+      dpr: 1,
+      running: false,
+      lastTime: 0,
+
+      start() {
+        if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        this.canvas = document.getElementById("rainCanvas");
+        if (!this.canvas) return;
+        this.ctx = this.canvas.getContext("2d");
+        this.resize();
+        window.addEventListener("resize", () => this.resize());
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) {
+            this.running = false;
+          } else if (!this.running) {
+            this.running = true;
+            this.lastTime = performance.now();
+            requestAnimationFrame((t) => this.frame(t));
+          }
+        });
+        this.running = true;
+        this.lastTime = performance.now();
+        requestAnimationFrame((t) => this.frame(t));
+      },
+
+      resize() {
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        this.canvas.width = Math.floor(this.width * this.dpr);
+        this.canvas.height = Math.floor(this.height * this.dpr);
+        this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+        // Rintik-rintik: jumlah sedikit & jarang (menyesuaikan lebar layar)
+        const count = Math.max(28, Math.min(70, Math.round(this.width / 16)));
+        this.drops = Array.from({ length: count }, () => this.createDrop(true));
+      },
+
+      createDrop(randomY) {
+        return {
+          x: Math.random() * this.width,
+          y: randomY ? Math.random() * this.height : -20 - Math.random() * 120,
+          len: 8 + Math.random() * 12,
+          speed: 260 + Math.random() * 220,
+          drift: 18 + Math.random() * 12,
+          alpha: 0.18 + Math.random() * 0.28,
+          size: 0.8 + Math.random() * 0.6
+        };
+      },
+
+      frame(now) {
+        if (!this.running) return;
+        const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+        this.lastTime = now;
+
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.width, this.height);
+
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        const rgb = isDark ? "186, 230, 253" : "37, 99, 235";
+
+        ctx.lineCap = "round";
+        for (let i = 0; i < this.drops.length; i++) {
+          const d = this.drops[i];
+          d.y += d.speed * dt;
+          d.x += d.drift * dt;
+
+          if (d.y > this.height + 20 || d.x > this.width + 20) {
+            this.drops[i] = this.createDrop(false);
+            this.drops[i].x = Math.random() * (this.width + 40) - 40;
+            continue;
+          }
+
+          const tailX = d.x - (d.drift / d.speed) * d.len;
+          const tailY = d.y - d.len;
+          ctx.strokeStyle = `rgba(${rgb}, ${isDark ? d.alpha : d.alpha * 0.8})`;
+          ctx.lineWidth = d.size;
+          ctx.beginPath();
+          ctx.moveTo(tailX, tailY);
+          ctx.lineTo(d.x, d.y);
+          ctx.stroke();
+        }
+
+        requestAnimationFrame((t) => this.frame(t));
       }
     };
 
@@ -2297,8 +2653,9 @@
       UIRenderer.renderBanner();
       UIRenderer.renderMenus();
 
-      // 3. Start Live Clock, Day & Date
+      // 3. Start Live Clock, Day & Date + Rain Background
       ClockWidget.start();
+      RainEffect.start();
 
       // 4. Bind UI Event Handlers
       EventHandlers.init();
