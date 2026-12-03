@@ -16,10 +16,21 @@
   <meta name="description" content="Portal akses cepat Aplikasi Pribadi untuk pembelajaran, administrasi, dan produktivitas.">
   <link rel="manifest" href='data:application/manifest+json,{"name":"Aplikasi Pribadi","short_name":"Aplikasi Pribadi","start_url":".","display":"standalone","background_color":"#EEF2FF","theme_color":"#1E3A8A"}'>
 
+  <!-- Preconnect ke GAS & Drive agar koneksi lebih cepat -->
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://drive.google.com" crossorigin>
+
   <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    try {
+      const t = localStorage.getItem("aplikasi_pribadi_v1_theme");
+      if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t);
+    } catch (_) {}
+  </script>
 
   <style>
     /* ==========================================================================
@@ -1449,29 +1460,73 @@
     };
 
     /* ==========================================================================
-       4. PREVIEW SERVICE & API SERVICE LAYER
+       4. LOCAL SWR CACHE, PREVIEW SERVICE & API SERVICE LAYER
        ========================================================================== */
-    const PreviewService = {
-      async request(action, payload = {}) {
-        // Simulate realistic async latency
-        await new Promise((resolve) => setTimeout(resolve, 140));
-
-        if (action === "getMenus") {
+    const LocalCache = {
+      getMenus() {
+        try {
           const saved = localStorage.getItem(STORAGE_KEYS.MENUS);
           if (saved) {
-            try {
-              const parsed = JSON.parse(saved);
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                return { success: true, message: "Data preview dimuat", data: parsed, error: null };
-              }
-            } catch (_) {
-              // Fallback to defaults if corrupted
-            }
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
           }
-          const cloned = structuredClone(DEFAULT_MENUS);
-          localStorage.setItem(STORAGE_KEYS.MENUS, JSON.stringify(cloned));
-          return { success: true, message: "Data awal dimuat", data: cloned, error: null };
+        } catch (_) {}
+        return structuredClone(DEFAULT_MENUS);
+      },
+
+      saveMenus(menus) {
+        try {
+          if (Array.isArray(menus) && menus.length > 0) {
+            localStorage.setItem(STORAGE_KEYS.MENUS, JSON.stringify(menus));
+          }
+        } catch (_) {}
+      },
+
+      getBanner() {
+        try {
+          return localStorage.getItem(STORAGE_KEYS.BANNER) || "";
+        } catch (_) {
+          return "";
         }
+      },
+
+      saveBanner(url) {
+        try {
+          const clean = String(url || "").trim();
+          if (clean) {
+            localStorage.setItem(STORAGE_KEYS.BANNER, clean);
+          } else {
+            localStorage.removeItem(STORAGE_KEYS.BANNER);
+          }
+        } catch (_) {}
+      }
+    };
+
+    const PreviewService = {
+      async request(action, payload = {}) {
+        if (action === "getBootstrap") {
+          const menus = LocalCache.getMenus();
+          LocalCache.saveMenus(menus);
+          return {
+            success: true,
+            message: "Data preview dimuat",
+            data: { menus, bannerUrl: LocalCache.getBanner() },
+            error: null
+          };
+        }
+
+        if (action === "getMenus") {
+          const menus = LocalCache.getMenus();
+          LocalCache.saveMenus(menus);
+          return { success: true, message: "Data preview dimuat", data: menus, error: null };
+        }
+
+        if (action === "getBanner") {
+          return { success: true, message: "Banner preview dimuat", data: { bannerUrl: LocalCache.getBanner() }, error: null };
+        }
+
+        // Simulasi jeda ringan hanya untuk aksi tulis/login
+        await new Promise((resolve) => setTimeout(resolve, 100));
 
         if (action === "loginAdmin") {
           const { password } = payload;
@@ -1489,7 +1544,7 @@
 
         if (action === "updateMenu") {
           const { id, title, url, customIcon } = payload;
-          const current = JSON.parse(localStorage.getItem(STORAGE_KEYS.MENUS) || "[]");
+          const current = LocalCache.getMenus();
           const idx = current.findIndex((item) => item.id === Number(id));
           if (idx === -1) {
             return { success: false, message: "Menu tidak ditemukan", data: null, error: { code: "NOT_FOUND" } };
@@ -1500,29 +1555,24 @@
             url: url.trim(),
             customIcon: customIcon !== undefined ? customIcon : current[idx].customIcon
           };
-          localStorage.setItem(STORAGE_KEYS.MENUS, JSON.stringify(current));
+          LocalCache.saveMenus(current);
           return { success: true, message: "Menu berhasil diperbarui", data: current, error: null };
         }
 
         if (action === "resetAllMenus") {
           const cloned = structuredClone(DEFAULT_MENUS);
-          localStorage.setItem(STORAGE_KEYS.MENUS, JSON.stringify(cloned));
+          LocalCache.saveMenus(cloned);
           return { success: true, message: "Semua menu dikembalikan ke pengaturan awal", data: cloned, error: null };
-        }
-
-        if (action === "getBanner") {
-          const bannerUrl = localStorage.getItem(STORAGE_KEYS.BANNER) || "";
-          return { success: true, message: "Banner preview dimuat", data: { bannerUrl }, error: null };
         }
 
         if (action === "updateBanner") {
           const bannerUrl = String(payload.bannerImage || "").trim();
-          localStorage.setItem(STORAGE_KEYS.BANNER, bannerUrl);
+          LocalCache.saveBanner(bannerUrl);
           return { success: true, message: "Banner berhasil diperbarui", data: { bannerUrl }, error: null };
         }
 
         if (action === "resetBanner") {
-          localStorage.removeItem(STORAGE_KEYS.BANNER);
+          LocalCache.saveBanner("");
           return { success: true, message: "Banner dikembalikan ke tampilan default", data: { bannerUrl: "" }, error: null };
         }
 
@@ -1547,6 +1597,7 @@
         try {
           const response = await fetch(APP_CONFIG.GAS_URL, {
             method: "POST",
+            redirect: "follow",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
             body: JSON.stringify({
               action,
@@ -1569,6 +1620,15 @@
 
           if (!result.success && result.error?.code === "TOKEN_EXPIRED") {
             AuthService.logout(false);
+          }
+
+          // Sinkronkan LocalCache agar refresh berikutnya selalu instan (0 ms)
+          if (result.success) {
+            if ((action === "updateMenu" || action === "resetAllMenus") && Array.isArray(result.data)) {
+              LocalCache.saveMenus(result.data);
+            } else if (action === "updateBanner" || action === "resetBanner") {
+              LocalCache.saveBanner(result.data?.bannerUrl || "");
+            }
           }
 
           return result;
@@ -2192,48 +2252,68 @@
     };
 
     /* ==========================================================================
-       8. INITIALIZATION
+       8. INITIALIZATION (INSTANT 0ms RENDER + BACKGROUND SYNC)
        ========================================================================== */
-    async function bootstrapApp() {
+    async function syncFromServerInBackground() {
+      try {
+        const res = await ApiService.request("getBootstrap");
+        if (!res || !res.success || !res.data) return;
+
+        const serverMenus = res.data.menus;
+        const serverBanner = res.data.bannerUrl || "";
+
+        if (Array.isArray(serverMenus) && serverMenus.length > 0) {
+          const prevHash = JSON.stringify(AppState.menus);
+          const nextHash = JSON.stringify(serverMenus);
+          LocalCache.saveMenus(serverMenus);
+          if (prevHash !== nextHash) {
+            AppState.menus = serverMenus;
+            UIRenderer.renderMenus();
+          }
+        }
+
+        if (serverBanner !== AppState.bannerUrl) {
+          LocalCache.saveBanner(serverBanner);
+          AppState.bannerUrl = serverBanner;
+          UIRenderer.renderBanner();
+        }
+      } catch (err) {
+        // Data lokal sudah tampil instan; jangan blokir atau ganggu UI jika offline
+        console.warn("Background sync skipped:", err);
+      }
+    }
+
+    function bootstrapApp() {
       // 1. Restore Theme & Admin Session
       const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME) || "light";
       UIRenderer.renderTheme(savedTheme);
       UIRenderer.renderModeBadge();
       AuthService.restoreSession();
       UIRenderer.renderAdminState();
-      UIRenderer.renderBanner();
 
-      // 2. Start Live Clock, Day & Date
+      // 2. Render Instan (0 ms) Banner & 15 Menu dari Cache Lokal / Default
+      AppState.bannerUrl = LocalCache.getBanner();
+      AppState.menus = LocalCache.getMenus();
+      UIRenderer.renderBanner();
+      UIRenderer.renderMenus();
+
+      // 3. Start Live Clock, Day & Date
       ClockWidget.start();
 
-      // 3. Bind UI Event Handlers
+      // 4. Bind UI Event Handlers
       EventHandlers.init();
 
-      // 4. Load 15 Menus & Top Banner in parallel
-      const [menusResult, bannerResult] = await Promise.allSettled([
-        ApiService.request("getMenus"),
-        ApiService.request("getBanner")
-      ]);
-
-      if (menusResult.status === "fulfilled") {
-        const res = menusResult.value;
-        if (res.success && Array.isArray(res.data)) {
-          AppState.menus = res.data;
-          UIRenderer.renderMenus();
-        } else {
-          UIRenderer.showToast(res.message || "Gagal memuat menu.", "danger");
-        }
-      } else {
-        UIRenderer.showToast(menusResult.reason?.message || "Gagal menghubungkan ke sumber data.", "danger");
-      }
-
-      if (bannerResult.status === "fulfilled" && bannerResult.value?.success) {
-        AppState.bannerUrl = bannerResult.value.data?.bannerUrl || "";
-        UIRenderer.renderBanner();
+      // 5. Revalidasi data terbaru dari server di latar belakang (1 panggilan tunggal)
+      if (!APP_CONFIG.IS_PREVIEW) {
+        syncFromServerInBackground();
       }
     }
 
-    document.addEventListener("DOMContentLoaded", bootstrapApp);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", bootstrapApp);
+    } else {
+      bootstrapApp();
+    }
   </script>
 </body>
 </html>
